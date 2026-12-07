@@ -1,0 +1,45 @@
+# Course acquisition plus isolated c3-ir-01 unloaded IR diagnostics.
+# c3-ir-01 uses the same directional role permissions, separate from pilot-01.
+user brickscout-device
+topic read brickscout/quantization/+/command
+topic write brickscout/quantization/+/data
+topic write brickscout/quantization/+/status
+
+user brickscout-recorder
+topic write brickscout/quantization/+/command
+topic read brickscout/quantization/+/data
+topic read brickscout/quantization/+/status
+
+user brickscout-health
+topic write brickscout/health
+
+# Passive UI: read acquisition events and health; no publication permissions.
+user brickscout-observer
+topic read brickscout/quantization/+/command
+topic read brickscout/quantization/+/data
+topic read brickscout/quantization/+/status
+topic read brickscout/health
+
+# Non-actuating inference bench: no Nano or IR command authority.
+user brickscout-inference
+# Read-only physical input for the explicit Nano build profile (no command access).
+topic read brickscout/quantization/pilot-01/data
+topic read brickscout/quantization/pilot-01/status
+topic read brickscout/quantization/infer-replay-01/data
+topic read brickscout/quantization/infer-replay-01/status
+topic read brickscout/quantization/c3-infer-01/command
+topic write brickscout/quantization/c3-infer-01/data
+topic write brickscout/quantization/c3-infer-01/status
+
+# Explicit combined image: inference plus local IR command consumption only.
+# No publication of Nano/IR commands; the non-actuating account stays unchanged.
+user brickscout-train-inference
+topic read brickscout/quantization/pilot-01/data
+topic read brickscout/quantization/pilot-01/status
+topic read brickscout/quantization/infer-replay-01/data
+topic read brickscout/quantization/infer-replay-01/status
+topic read brickscout/quantization/c3-infer-01/command
+topic write brickscout/quantization/c3-infer-01/data
+topic write brickscout/quantization/c3-infer-01/status
+topic read brickscout/quantization/c3-ir-01/command
+topic write brickscout/quantization/c3-ir-01/status

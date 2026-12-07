@@ -1,0 +1,4 @@
+# Optional offline video/reference tools; capture requirements remain separate.
+av==15.1.0
+numpy==2.0.2
+pillow==11.3.0

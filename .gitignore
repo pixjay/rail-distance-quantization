@@ -1,0 +1,20 @@
+# Local board, Wi-Fi and MQTT credentials
+arduino_secrets.h
+local/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+
+# Local builds and interpreter caches
+.venv/
+__pycache__/
+*.pyc
+build/
+
+# Local submission archive
+/JohnHenry_ECE508_Final_Project.zip
+
+# Local course status materials
+/status/

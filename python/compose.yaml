@@ -1,0 +1,135 @@
+name: brickscout-quantization
+
+x-mosquitto-image: &mosquitto-image eclipse-mosquitto:2.1.2-alpine@sha256:860aeb5d63ce509508f6dcfb2bc8a1c1dd2bc60555b562b45ce90e52d8dabb0f
+
+services:
+  mqtt-init:
+    image: *mosquitto-image
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - >-
+        cp /seed/passwords /auth/passwords;
+        cp /seed/acl /auth/acl;
+        chmod 0600 /auth/passwords /auth/acl;
+        chown 1883:1883 /auth /auth/passwords /auth/acl /data
+    volumes:
+      - type: bind
+        source: ./local/mqtt/passwords
+        target: /seed/passwords
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./infra/mosquitto/acl
+        target: /seed/acl
+        read_only: true
+        bind:
+          create_host_path: false
+      - mqtt-auth:/auth
+      - mqtt-data:/data
+    read_only: true
+
+  mqtt:
+    image: *mosquitto-image
+    user: "1883:1883"
+    group_add:
+      - "${LOCAL_GID:-1000}"
+    restart: unless-stopped
+    depends_on:
+      mqtt-init:
+        condition: service_completed_successfully
+    ports:
+      - "${MQTT_BIND_ADDRESS:-0.0.0.0}:${MQTT_PORT:-1883}:1883"
+    volumes:
+      - type: bind
+        source: ./infra/mosquitto/mosquitto.conf
+        target: /mosquitto/config/mosquitto.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - mqtt-auth:/mosquitto/auth:ro
+      - type: bind
+        source: ./local/mqtt/health.conf
+        target: /run/secrets/health.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - mqtt-data:/mosquitto/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-o", "/run/secrets/health.conf", "-h", "127.0.0.1", "-t", "brickscout/health", "-n", "-q", "1"]
+      interval: 15s
+      timeout: 8s
+      retries: 3
+      start_period: 5s
+
+  mqtt-tools:
+    image: *mosquitto-image
+    profiles: ["tools"]
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    entrypoint: []
+    command: ["mosquitto_pub", "--help"]
+    volumes:
+      - type: bind
+        source: ./local/mqtt
+        target: /work
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  mqtt-ui:
+    image: ghcr.io/thomasnordquist/mqtt-explorer@sha256:fa2ff4300d867f1f3e131af6b6ccff54bc9d2905815e28e3aa5de6de5240f0fc
+    profiles: ["ui"]
+    restart: unless-stopped
+    depends_on:
+      mqtt:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MQTT_UI_PORT:-8088}:3000"
+    env_file:
+      - path: ./local/mqtt/ui.env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      ALLOWED_ORIGINS: "http://localhost:${MQTT_UI_PORT:-8088},http://127.0.0.1:${MQTT_UI_PORT:-8088}"
+    command:
+      - /bin/sh
+      - -ec
+      - >-
+        test -n "$${MQTT_EXPLORER_PASSWORD:-}" &&
+        test -s /run/secrets/mqtt-ui-settings.json ||
+        { echo 'Run python3 tools/setup_mqtt_ui.py first.' >&2; exit 1; };
+        if ! test -s /app/data/settings.json; then
+        cp /run/secrets/mqtt-ui-settings.json /app/data/settings.json; fi;
+        exec node dist/src/server.js
+    volumes:
+      - mqtt-ui-data:/app/data
+      - type: bind
+        source: ./local/mqtt/ui-settings.json
+        target: /run/secrets/mqtt-ui-settings.json
+        read_only: true
+        bind:
+          create_host_path: false
+    group_add:
+      - "${LOCAL_GID:-1000}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  mqtt-data:
+  mqtt-auth:
+  mqtt-ui-data:
